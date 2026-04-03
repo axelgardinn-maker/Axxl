@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="HVY" />
+  <meta name="theme-color" content="#080808" />
+  <title>HVY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;900&family=Barlow:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background: #080808; overscroll-behavior: none; }
+    body { font-family: 'Barlow', sans-serif; color: #f2f2f2; -webkit-font-smoothing: antialiased; }
+    #root { height: 100%; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    input:focus { outline: none; }
+    ::-webkit-scrollbar { width: 0; height: 0; }
+    .slide-up { animation: slideUp 0.22s ease; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .fade { animation: fade 0.18s ease; }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    .pulse { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .dot-pulse { animation: pulse 1s ease-in-out infinite; }
+    .dot-pulse:nth-child(2) { animation-delay: 0.2s; }
+    .dot-pulse:nth-child(3) { animation-delay: 0.4s; }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ─── STORAGE ─────────────────────────────────────────────────────────────────
+const SK = "heavy_v3";
+const load = () => { try { return JSON.parse(localStorage.getItem(SK)) || {}; } catch { return {}; } };
+const persist = (d) => localStorage.setItem(SK, JSON.stringify(d));
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+const uid = () => Math.random().toString(36).slice(2, 8);
+const todayStr = () => new Date().toISOString().split("T")[0];
+const fmtDate = (s) => new Date(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+const fmtDur = (ms) => { if (!ms) return "—"; const m = Math.floor(ms / 60000); return m < 60 ? `${m}min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`; };
+
+// ─── THEME ───────────────────────────────────────────────────────────────────
+const T = {
+  bg: "#080808", s1: "#101010", s2: "#181818", s3: "#202020",
+  border: "#2a2a2a", acc: "#e8ff47", accDim: "#b8cc30", accBg: "#1c2000",
+  txt: "#f2f2f2", sub: "#888", muted: "#444", danger: "#ff4545",
+  blue: "#4fa3ff", blueBg: "#001830",
+};
+
+// ─── BASE COMPONENTS ─────────────────────────────────────────────────────────
+function Btn({ children, onClick, variant = "primary", full, small, style: s }) {
+  const base = {
+    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+    border: "none", borderRadius: 4, cursor: "pointer",
+    fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700,
+    letterSpacing: "0.08em", textTransform: "uppercase", transition: "opacity 0.12s",
+    width: full ? "100%" : undefined,
+    padding: small ? "7px 14px" : "11px 20px",
+    fontSize: small ? 12 : 14,
+  };
+  const variants = {
+    primary: { background: T.acc, color: T.bg },
+    ghost: { background: "transparent", color: T.acc, border: `1px solid ${T.acc}` },
+    danger: { background: "transparent", color: T.danger, border: `1px solid ${T.danger}` },
+    muted: { background: T.s2, color: T.sub, border: `1px solid ${T.border}` },
+    ai: { background: "linear-gradient(135deg, #4fa3ff, #a855f7)", color: "#fff" },
+  };
+  return <button style={{ ...base, ...variants[variant], ...s }} onClick={onClick}>{children}</button>;
+}
+
+function Inp({ label, ...props }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      {label && <div style={{ fontSize: 11, color: T.sub, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: 5, fontFamily: "'Barlow Condensed', sans-serif" }}>{label}</div>}
+      <input style={{ width: "100%", background: T.s2, border: `1px solid ${T.border}`, borderRadius: 4, padding: "10px 12px", color: T.txt, fontFamily: "'Barlow', sans-serif", fontSize: 14 }} {...props} />
+    </div>
+  );
+}
+
+function Card({ children, accent, style: s, onClick }) {
+  return (
+    <div onClick={onClick} style={{ background: T.s1, border: `1px solid ${accent ? T.acc : T.border}`, borderRadius: 6, padding: 16, marginBottom: 10, cursor: onClick ? "pointer" : "default", ...s }}>
+      {children}
+    </div>
+  );
+}
+
+function Modal({ children, onClose }) {
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.9)", zIndex: 200, display: "flex", alignItems: "flex-end" }} onClick={onClose}>
+      <div className="slide-up" style={{ background: T.s1, border: `1px solid ${T.border}`, borderRadius: "10px 10px 0 0", padding: 24, width: "100%", maxHeight: "88vh", overflowY: "auto" }} onClick={e => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const ModalTitle = ({ children }) => <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: T.acc, marginBottom: 20 }}>{children}</div>;
+const SectionHead = ({ children, action }) => <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}><div style={{ fontSize: 10, color: T.sub, letterSpacing: "0.18em", textTransform: "uppercase", fontFamily: "'Barlow Condensed', sans-serif" }}>{children}</div>{action}</div>;
+const H1 = ({ children }) => <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 26, letterSpacing: "0.05em", textTransform: "uppercase", lineHeight: 1 }}>{children}</div>;
+const H2 = ({ children }) => <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: 18, letterSpacing: "0.08em", textTransform: "uppercase" }}>{children}</div>;
+const Chip = ({ children, accent }) => <span style={{ background: accent ? T.accBg : T.s2, border: `1px solid ${accent ? T.acc : T.border}`, borderRadius: 3, padding: "3px 8px", fontSize: 11, color: accent ? T.acc : T.sub, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.08em" }}>{children}</span>;
+
+// ─── MINI CHART ───────────────────────────────────────────────────────────────
+function MiniChart({ data }) {
+  if (!data || data.length < 2) return null;
+  const vals = data.map(d => d.max);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const range = max - min || 1;
+  const w = 100, h = 28;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * w},${h - ((v - min) / range) * (h - 4) - 2}`).join(" ");
+  return (
+    <svg width={w} height={h} style={{ overflow: "visible" }}>
+      <polyline points={pts} fill="none" stroke={T.acc} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      {vals.map((v, i) => <circle key={i} cx={(i / (vals.length - 1)) * w} cy={h - ((v - min) / range) * (h - 4) - 2} r="2.5" fill={T.acc} />)}
+    </svg>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// PROGRAMS TAB
+// ════════════════════════════════════════════════════════════════════════════
+function ProgramsTab({ db, setDb }) {
+  const [view, setView] = useState("list");
+  const [selProg, setSelProg] = useState(null);
+  const [selDay, setSelDay] = useState(null);
+  const [modal, setModal] = useState(null);
+  const [form, setForm] = useState({});
+  const progs = db.programs || [];
+  const save = (programs) => { const d = { ...db, programs }; setDb(d); persist(d); };
+
+  function createProg() {
+    if (!form.name?.trim()) return;
+    save([...progs, { id: uid(), name: form.name.trim(), days: [] }]);
+    setForm({}); setModal(null);
+  }
+  function createDay() {
+    if (!form.name?.trim()) return;
+    const updated = progs.map(p => p.id === selProg.id ? { ...p, days: [...p.days, { id: uid(), name: form.name.trim(), exercises: [] }] } : p);
+    save(updated); setSelProg(updated.find(p => p.id === selProg.id)); setForm({}); setModal(null);
+  }
+  function createEx() {
+    if (!form.name?.trim()) return;
+    const ex = { id: uid(), name: form.name.trim(), sets: form.sets || "4", reps: form.reps || "8-12", note: form.note || "" };
+    const updated = progs.map(p => p.id === selProg.id ? { ...p, days: p.days.map(d => d.id === selDay.id ? { ...d, exercises: [...d.exercises, ex] } : d) } : p);
+    save(updated);
+    const np = updated.find(p => p.id === selProg.id);
+    setSelProg(np); setSelDay(np.days.find(d => d.id === selDay.id)); setForm({}); setModal(null);
+  }
+  function deleteEx(exId) {
+    const updated = progs.map(p => p.id === selProg.id ? { ...p, days: p.days.map(d => d.id === selDay.id ? { ...d, exercises: d.exercises.filter(e => e.id !== exId) } : d) } : p);
+    save(updated); const np = updated.find(p => p.id === selProg.id); setSelProg(np); setSelDay(np.days.find(d => d.id === selDay.id));
+  }
+  function deleteDay(dayId) {
+    const updated = progs.map(p => p.id === selProg.id ? { ...p, days: p.days.filter(d => d.id !== dayId) } : p);
+    save(updated); setSelProg(updated.find(p => p.id === selProg.id));
+  }
+  function deleteProg(id) { save(progs.filter(p => p.id !== id)); setSelProg(null); setView("list"); }
+
+  if (view === "day" && selDay) return (
+    <div style={{ padding: 20 }} className="fade">
+      <div style={{ marginBottom: 20 }}><Btn variant="ghost" small onClick={() => { setView("prog"); setSelDay(null); }}>← Retour</Btn></div>
+      <H1>{selDay.name}</H1>
+      <div style={{ color: T.sub, fontSize: 13, marginTop: 4, marginBottom: 24 }}>{selProg.name}</div>
+      <SectionHead action={<Btn small onClick={() => setModal("ex")}>+ Exercice</Btn>}>Exercices</SectionHead>
+      {selDay.exercises.length === 0 && <div style={{ color: T.sub, fontSize: 13, textAlign: "center", padding: 32 }}>Aucun exercice</div>}
+      {selDay.exercises.map(ex => (
+        <Card key={ex.id}>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <div>
+              <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 16, marginBottom: 6 }}>{ex.name}</div>
+              <div style={{ display: "flex", gap: 8 }}><Chip>{ex.sets} séries</Chip><Chip>{ex.reps} reps</Chip></div>
+              {ex.note && <div style={{ fontSize: 12, color: T.sub, marginTop: 6 }}>{ex.note}</div>}
+            </div>
+            <Btn variant="danger" small onClick={() => deleteEx(ex.id)}>✕</Btn>
+          </div>
+        </Card>
+      ))}
+      {modal === "ex" && <Modal onClose={() => setModal(null)}>
+        <ModalTitle>Ajouter exercice</ModalTitle>
+        <Inp label="Nom de l'exercice" placeholder="ex: Incline Bench Row" value={form.name || ""} onChange={e => setForm({ ...form, name: e.target.value })} autoFocus />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <Inp label="Séries" type="number" value={form.sets || ""} onChange={e => setForm({ ...form, sets: e.target.value })} placeholder="4" />
+          <Inp label="Reps" value={form.reps || ""} onChange={e => setForm({ ...form, reps: e.target.value })} placeholder="8-12" />
+        </div>
+        <Inp label="Note (optionnel)" placeholder="Tempo, consigne..." value={form.note || ""} onChange={e => setForm({ ...form, note: e.target.value })} />
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <Btn variant="ghost" onClick={() => setModal(null)}>Annuler</Btn>
+          <Btn onClick={createEx}>Ajouter</Btn>
+        </div>
+      </Modal>}
+    </div>
+  );
+
+  if (view === "prog" && selProg) return (
+    <div style={{ padding: 20 }} className="fade">
+      <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
+        <Btn variant="ghost" small onClick={() => { setView("list"); setSelProg(null); }}>← Retour</Btn>
+        <Btn variant="danger" small onClick={() => deleteProg(selProg.id)}>Supprimer</Btn>
+      </div>
+      <H1>{selProg.name}</H1>
+      <div style={{ color: T.sub, fontSize: 13, marginTop: 4, marginBottom: 24 }}>{selProg.days.length} jour{selProg.days.length !== 1 ? "s" : ""}</div>
+      <SectionHead action={<Btn small onClick={() => setModal("day")}>+ Jour</Btn>}>Jours d'entraînement</SectionHead>
+      {selProg.days.map(day => (
+        <Card key={day.id}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div onClick={() => { setSelDay(day); setView("day"); }} style={{ flex: 1, cursor: "pointer" }}>
+              <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 16 }}>{day.name}</div>
+              <div style={{ fontSize: 12, color: T.sub, marginTop: 3 }}>{day.exercises.length} exercice{day.exercises.length !== 1 ? "s" : ""}</div>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Btn variant="ghost" small onClick={() => { setSelDay(day); setView("day"); }}>Éditer</Btn>
+              <Btn variant="danger" small onClick={() => deleteDay(day.id)}>✕</Btn>
+            </div>
+          </div>
+        </Card>
+      ))}
+      {modal === "day" && <Modal onClose={() => setModal(null)}>
+        <ModalTitle>Nouveau jour</ModalTitle>
+        <Inp label="Nom" placeholder="ex: Pull A — Width" value={form.name || ""} onChange={e => setForm({ ...form, name: e.target.value })} autoFocus />
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <Btn variant="ghost" onClick={() => setModal(null)}>Annuler</Btn>
+          <Btn onClick={createDay}>Créer</Btn>
+        </div>
+      </Modal>}
+    </div>
+  );
+
+  return (
+    <div style={{ padding: 20 }} className="fade">
+      <SectionHead action={<Btn small onClick={() => setModal("prog")}>+ Programme</Btn>}>Mes programmes</SectionHead>
+      {progs.length === 0 && <div style={{ color: T.sub, fontSize: 13, textAlign: "center", padding: 40 }}>Aucun programme</div>}
+      {progs.map(p => (
+        <Card key={p.id} onClick={() => { setSelProg(p); setView("prog"); }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div><H2>{p.name}</H2><div style={{ fontSize: 12, color: T.sub, marginTop: 4 }}>{p.days.length} jour{p.days.length !== 1 ? "s" : ""} · {p.days.reduce((a, d) => a + d.exercises.length, 0)} exercices</div></div>
+            <div style={{ color: T.acc, fontSize: 20 }}>›</div>
+          </div>
+        </Card>
+      ))}
+      {modal === "prog" && <Modal onClose={() => setModal(null)}>
+        <ModalTitle>Nouveau programme</ModalTitle>
+        <Inp label="Nom" placeholder="ex: PPL — Cut Phase" value={form.name || ""} onChange={e => setForm({ ...form, name: e.target.value })} autoFocus onKeyDown={e => e.key === "Enter" && createProg()} />
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <Btn variant="ghost" onClick={() => setModal(null)}>Annuler</Btn>
+          <Btn onClick={createProg}>Créer</Btn>
+        </div>
+      </Modal>}
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// LOG TAB
+// ════════════════════════════════════════════════════════════════════════════
+function LogTab({ db, setDb }) {
+  const [phase, setPhase] = useState("select");
+  const [session, setSession] = useState(null);
+  const [startMs, setStartMs] = useState(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [lastSession, setLastSession] = useState(null);
+
+  useEffect(() => {
+    let t;
+    if (phase === "active") t = setInterval(() => setElapsed(Date.now() - startMs), 1000);
+    return () => clearInterval(t);
+  }, [phase, startMs]);
+
+  const allDays = (db.programs || []).flatMap(p => p.days.map(d => ({ day: d, prog: p })));
+  const sessions = db.sessions || [];
+
+  function lastPerf(exName) {
+    for (const s of sessions) {
+      const ex = s.exercises?.find(e => e.name === exName);
+      if (ex) { const done = ex.sets.filter(s => s.done); if (done.length) return done; }
+    }
+    return null;
+  }
+
+  async function startSession(day, prog) {
+    const exercises = day.exercises.map(ex => ({
+      ...ex,
+      sets: Array.from({ length: parseInt(ex.sets) || 3 }, () => ({ id: uid(), weight: "", reps: ex.reps.split("-")[0] || "8", done: false })),
+      lastPerf: lastPerf(ex.name),
+      tip: null,
+    }));
+    const s = { dayId: day.id, dayName: day.name, progName: prog.name, exercises };
+    setSession(s); setStartMs(Date.now()); setElapsed(0); setPhase("active");
+    try {
+      const exList = day.exercises.map(e => e.name).join(", ");
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514", max_tokens: 1000,
+          system: "Tu es un coach sportif expert. Réponds UNIQUEMENT en JSON valide, sans markdown ni backticks.",
+          messages: [{ role: "user", content: `Pour chaque exercice, donne un tip technique court (max 12 mots), pratique et percutant. JSON: {"tips": {"nom_exercice": "tip"}}. Exercices: ${exList}` }]
+        }),
+      });
+      const data = await res.json();
+      const text = data.content?.map(c => c.text || "").join("") || "";
+      const tips = JSON.parse(text).tips || {};
+      setSession(prev => ({ ...prev, exercises: prev.exercises.map(ex => ({ ...ex, tip: tips[ex.name] || "" })) }));
+    } catch (e) { setSession(prev => ({ ...prev, exercises: prev.exercises.map(ex => ({ ...ex, tip: "" })) })); }
+  }
+
+  function finishSession() {
+    const s = { id: uid(), date: todayStr(), dayName: session.dayName, progName: session.progName, duration: elapsed, exercises: session.exercises };
+    const d = { ...db, sessions: [s, ...(db.sessions || [])] };
+    setDb(d); persist(d); setLastSession(s); setPhase("done");
+  }
+
+  function updateSet(ei, si, field, val) {
+    setSession(prev => ({ ...prev, exercises: prev.exercises.map((ex, i) => i !== ei ? ex : { ...ex, sets: ex.sets.map((s, j) => j !== si ? s : { ...s, [field]: val }) }) }));
+  }
+  function addSet(ei) {
+    setSession(prev => ({ ...prev, exercises: prev.exercises.map((ex, i) => { if (i !== ei) return ex; const last = ex.sets[ex.sets.length - 1]; return { ...ex, sets: [...ex.sets, { id: uid(), weight: last?.weight || "", reps: last?.reps || "8", done: false }] }; }) }));
+  }
+  function removeSet(ei) {
+    setSession(prev => ({ ...prev, exercises: prev.exercises.map((ex, i) => i !== ei || ex.sets.length <= 1 ? ex : { ...ex, sets: ex.sets.slice(0, -1) }) }));
+  }
+
+  const fmtT = (ms) => { const s = Math.floor(ms / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? `${h}:${String(m % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${m}:${String(s % 60).padStart(2, "0")}`; };
+  const doneSets = session?.exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).length, 0) || 0;
+  const totalSets = session?.exercises.reduce((a, ex) => a + ex.sets.length, 0) || 0;
+
+  if (phase === "done" && lastSession) {
+    const vol = lastSession.exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).reduce((b, s) => b + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0), 0), 0);
+    return (
+      <div style={{ padding: 20, textAlign: "center" }} className="fade">
+        <div style={{ fontSize: 56, marginBottom: 12 }}>⚡</div>
+        <H1>{lastSession.dayName}</H1>
+        <div style={{ color: T.sub, marginBottom: 28, marginTop: 4 }}>Séance terminée</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 28 }}>
+          {[["Durée", fmtT(lastSession.duration)], ["Séries", doneSets], ["Volume", `${Math.round(vol)}kg`]].map(([l, v]) => (
+            <Card key={l} style={{ textAlign: "center", padding: 12 }}>
+              <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 900, fontSize: 24, color: T.acc }}>{v}</div>
+              <div style={{ fontSize: 10, color: T.sub, marginTop: 2 }}>{l}</div>
+            </Card>
+          ))}
+        </div>
+        <Btn full onClick={() => setPhase("select")}>Nouvelle séance</Btn>
+      </div>
+    );
+  }
+
+  if (phase === "active" && session) {
+    return (
+      <div style={{ padding: 20 }} className="fade">
+        <div style={{ background: T.accBg, border: `1px solid ${T.acc}`, borderRadius: 6, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+          <div>
+            <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 16, textTransform: "uppercase" }}>{session.dayName}</div>
+            <div style={{ fontSize: 11, color: T.sub }}>{doneSets}/{totalSets} séries</div>
+          </div>
+          <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 900, fontSize: 32, color: T.acc, lineHeight: 1 }}>{fmtT(elapsed)}</div>
+        </div>
+
+        {session.exercises.map((ex, ei) => (
+          <Card key={ex.id} style={{ marginBottom: 16 }}>
+            <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 17, marginBottom: 4 }}>{ex.name}</div>
+
+            {ex.tip === null && (
+              <div style={{ fontSize: 11, color: T.muted, marginBottom: 8, display: "flex", alignItems: "center", gap: 5 }}>
+                <span className="pulse" style={{ display: "inline-block", width: 5, height: 5, borderRadius: "50%", background: T.muted }} />
+                Chargement du tip...
+              </div>
+            )}
+            {ex.tip && (
+              <div style={{ fontSize: 11, color: T.acc, marginBottom: 8, background: T.accBg, borderRadius: 3, padding: "5px 8px", display: "flex", alignItems: "center", gap: 6 }}>
+                <span>⚡</span>{ex.tip}
+              </div>
+            )}
+
+            {ex.lastPerf && (
+              <div style={{ fontSize: 11, color: T.blue, marginBottom: 10, background: T.blueBg, borderRadius: 3, padding: "4px 8px", display: "inline-block" }}>
+                Dernière fois : {ex.lastPerf[0]?.weight}kg × {ex.lastPerf[0]?.reps}
+              </div>
+            )}
+
+            <div style={{ display: "grid", gridTemplateColumns: "24px 1fr 1fr 56px 32px", gap: 5, marginBottom: 4 }}>
+              {["#", "KG", "REPS", "CIBLE", ""].map((h, i) => (
+                <div key={i} style={{ fontSize: 9, color: T.muted, textAlign: "center", letterSpacing: "0.1em", fontFamily: "'Barlow Condensed'" }}>{h}</div>
+              ))}
+            </div>
+
+            {ex.sets.map((set, si) => (
+              <div key={set.id} style={{ display: "grid", gridTemplateColumns: "24px 1fr 1fr 56px 32px", gap: 5, marginBottom: 5 }}>
+                <div style={{ fontFamily: "'Barlow Condensed'", fontSize: 12, color: T.sub, textAlign: "center", paddingTop: 8 }}>{si + 1}</div>
+                <input type="number" inputMode="decimal" value={set.weight} onChange={e => updateSet(ei, si, "weight", e.target.value)}
+                  style={{ background: set.done ? T.accBg : T.s2, border: `1px solid ${set.done ? T.acc : T.border}`, borderRadius: 3, padding: "8px 4px", color: set.done ? T.acc : T.txt, fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 15, textAlign: "center", width: "100%" }} />
+                <input type="number" inputMode="numeric" value={set.reps} onChange={e => updateSet(ei, si, "reps", e.target.value)} placeholder="—"
+                  style={{ background: set.done ? T.accBg : T.s2, border: `1px solid ${set.done ? T.acc : T.border}`, borderRadius: 3, padding: "8px 4px", color: set.done ? T.acc : T.txt, fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 15, textAlign: "center", width: "100%" }} />
+                <div style={{ background: T.s3, border: `1px solid ${T.border}`, borderRadius: 3, padding: "8px 4px", fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 11, textAlign: "center", color: T.sub, display: "flex", alignItems: "center", justifyContent: "center" }}>{ex.reps}</div>
+                <div onClick={() => updateSet(ei, si, "done", !set.done)}
+                  style={{ width: 32, height: 36, borderRadius: 3, border: `2px solid ${set.done ? T.acc : T.border}`, background: set.done ? T.acc : "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: T.bg }}>
+                  {set.done && "✓"}
+                </div>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <Btn variant="muted" small onClick={() => addSet(ei)}>+ Série</Btn>
+              {ex.sets.length > 1 && <Btn variant="danger" small onClick={() => removeSet(ei)}>− Série</Btn>}
+            </div>
+          </Card>
+        ))}
+
+        <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+          <Btn variant="danger" onClick={() => setPhase("select")}>Abandonner</Btn>
+          <Btn full onClick={finishSession}>Terminer ✓</Btn>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: 20 }} className="fade">
+      <SectionHead>Choisir une séance</SectionHead>
+      {allDays.length === 0 && <div style={{ color: T.sub, fontSize: 13, textAlign: "center", padding: 40 }}>Crée d'abord un programme dans l'onglet Programmes</div>}
+      {allDays.map(({ day, prog }) => (
+        <Card key={day.id}>
+          <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 17 }}>{day.name}</div>
+          <div style={{ fontSize: 12, color: T.sub, marginTop: 3, marginBottom: 12 }}>{prog.name} · {day.exercises.length} exercices</div>
+          <Btn onClick={() => startSession(day, prog)}>Démarrer →</Btn>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// HISTORY TAB
+// ════════════════════════════════════════════════════════════════════════════
+function HistoryTab({ db, setDb }) {
+  const [sel, setSel] = useState(null);
+  const sessions = db.sessions || [];
+
+  function getProgression(exName) {
+    const pts = [];
+    [...sessions].reverse().forEach(s => {
+      const ex = s.exercises?.find(e => e.name === exName);
+      if (ex) { const done = ex.sets.filter(s => s.done); const maxW = Math.max(...done.map(s => parseFloat(s.weight) || 0)); if (maxW > 0) pts.push({ date: s.date, max: maxW }); }
+    });
+    return pts;
+  }
+
+  function deleteSession(id) {
+    const d = { ...db, sessions: sessions.filter(s => s.id !== id) };
+    setDb(d); persist(d); if (sel?.id === id) setSel(null);
+  }
+
+  if (sel) {
+    const vol = sel.exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).reduce((b, s) => b + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0), 0), 0);
+    const done = sel.exercises.reduce((a, ex) => a + ex.sets.filter(s => s.done).length, 0);
+    return (
+      <div style={{ padding: 20 }} className="fade">
+        <Btn variant="ghost" small onClick={() => setSel(null)} style={{ marginBottom: 16 }}>← Retour</Btn>
+        <H1>{sel.dayName}</H1>
+        <div style={{ fontSize: 13, color: T.sub, marginTop: 4, marginBottom: 20 }}>{sel.progName} · {fmtDate(sel.date)} · {fmtDur(sel.duration)}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 20 }}>
+          {[["Séries", done], ["Volume", `${Math.round(vol)}kg`], ["Durée", fmtDur(sel.duration)]].map(([l, v]) => (
+            <Card key={l} style={{ textAlign: "center", padding: 12 }}>
+              <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 900, fontSize: 22, color: T.acc }}>{v}</div>
+              <div style={{ fontSize: 10, color: T.sub, marginTop: 2 }}>{l}</div>
+            </Card>
+          ))}
+        </div>
+        {sel.exercises.map(ex => {
+          const prog = getProgression(ex.name);
+          return (
+            <Card key={ex.id}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
+                <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 16 }}>{ex.name}</div>
+                <MiniChart data={prog} />
+              </div>
+              {ex.sets.filter(s => s.done).map((s, i) => (
+                <div key={s.id} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+                  <span style={{ color: T.sub }}>Série {i + 1}</span>
+                  <span style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700 }}>{s.weight || "—"}kg</span>
+                  <span>{s.reps} reps</span>
+                </div>
+              ))}
+              {ex.sets.filter(s => s.done).length === 0 && <div style={{ fontSize: 12, color: T.muted }}>Non complété</div>}
+            </Card>
+          );
+        })}
+        <Btn variant="danger" full style={{ marginTop: 16 }} onClick={() => deleteSession(sel.id)}>Supprimer cette séance</Btn>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: 20 }} className="fade">
+      <SectionHead>Historique</SectionHead>
+      {sessions.length === 0 && <div style={{ color: T.sub, fontSize: 13, textAlign: "center", padding: 40 }}>Aucune séance enregistrée</div>}
+      {sessions.map(s => {
+        const done = s.exercises?.reduce((a, ex) => a + ex.sets.filter(x => x.done).length, 0) || 0;
+        const total = s.exercises?.reduce((a, ex) => a + ex.sets.length, 0) || 0;
+        return (
+          <Card key={s.id} onClick={() => setSel(s)}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 16 }}>{s.dayName}</div>
+                <div style={{ fontSize: 12, color: T.sub, marginTop: 2 }}>{s.progName}</div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ fontSize: 13, color: T.acc, fontFamily: "'Barlow Condensed'", fontWeight: 700 }}>{fmtDate(s.date)}</div>
+                <div style={{ fontSize: 11, color: T.sub, marginTop: 2 }}>{done}/{total} · {fmtDur(s.duration)}</div>
+              </div>
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// AI CHAT
+// ════════════════════════════════════════════════════════════════════════════
+function AiChat({ systemPrompt, questions, resultLabel, db, setDb }) {
+  const [phase, setPhase] = useState("questions");
+  const [answers, setAnswers] = useState({});
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [qIdx, setQIdx] = useState(0);
+  const bottomRef = useRef(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, loading]);
+
+  async function callClaude(msgs) {
+    setLoading(true);
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: 1000, system: systemPrompt, messages: msgs }),
+      });
+      const data = await res.json();
+      return data.content?.map(c => c.text || "").join("") || "Erreur.";
+    } catch { return "Erreur de connexion."; }
+    finally { setLoading(false); }
+  }
+
+  async function startChat() {
+    const summary = questions.map(q => `${q.label}: ${answers[q.id] || "Non précisé"}`).join("\n");
+    const initMsg = { role: "user", content: `Voici mes infos :\n${summary}\n\nPeux-tu me poser tes questions pour affiner ?` };
+    setMessages([initMsg]); setPhase("chat");
+    const reply = await callClaude([initMsg]);
+    setMessages([initMsg, { role: "assistant", content: reply }]);
+  }
+
+  async function sendMessage() {
+    if (!input.trim() || loading) return;
+    const userMsg = { role: "user", content: input.trim() };
+    const newMsgs = [...messages, userMsg];
+    setMessages(newMsgs); setInput("");
+    const reply = await callClaude(newMsgs);
+    const isFinal = reply.length > 800 || reply.includes("##") || reply.includes("Jour ") || reply.includes("kcal");
+    setMessages([...newMsgs, { role: "assistant", content: reply }]);
+    if (isFinal) setResult(reply);
+  }
+
+  async function generateFinal() {
+    const finalMsg = { role: "user", content: "Génère maintenant le plan complet et détaillé. Sois précis et structuré." };
+    const newMsgs = [...messages, finalMsg];
+    setMessages(newMsgs);
+    const reply = await callClaude(newMsgs);
+    setMessages([...newMsgs, { role: "assistant", content: reply }]);
+    setResult(reply);
+  }
+
+  function saveResult() {
+    if (!result) return;
+    const item = { id: uid(), date: todayStr(), content: result, type: resultLabel };
+    const key = resultLabel === "Programme" ? "saved_programs_ai" : "saved_diets_ai";
+    const d = { ...db, [key]: [item, ...(db[key] || [])] };
+    setDb(d); persist(d); alert("Sauvegardé !");
+  }
+
+  if (phase === "questions") {
+    const q = questions[qIdx];
+    return (
+      <div style={{ padding: 20 }} className="fade">
+        <div style={{ marginBottom: 24 }}>
+          <div style={{ fontFamily: "'Barlow Condensed'", fontSize: 28, fontWeight: 900, color: T.acc, textTransform: "uppercase" }}>IA {resultLabel}</div>
+          <div style={{ fontSize: 13, color: T.sub, marginTop: 4 }}>Réponds aux questions pour générer ton plan</div>
+        </div>
+        <div style={{ height: 3, background: T.s2, borderRadius: 2, marginBottom: 24 }}>
+          <div style={{ height: 3, background: T.acc, borderRadius: 2, width: `${((qIdx + 1) / questions.length) * 100}%`, transition: "width 0.3s" }} />
+        </div>
+        <Card accent>
+          <div style={{ fontSize: 10, color: T.sub, letterSpacing: "0.15em", marginBottom: 10, fontFamily: "'Barlow Condensed'" }}>QUESTION {qIdx + 1}/{questions.length}</div>
+          <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 18, marginBottom: 16 }}>{q.label}</div>
+          {q.options ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {q.options.map(opt => (
+                <div key={opt} onClick={() => setAnswers({ ...answers, [q.id]: opt })}
+                  style={{ padding: "8px 14px", borderRadius: 4, border: `1px solid ${answers[q.id] === opt ? T.acc : T.border}`, background: answers[q.id] === opt ? T.accBg : T.s2, color: answers[q.id] === opt ? T.acc : T.txt, cursor: "pointer", fontFamily: "'Barlow Condensed'", fontSize: 14, fontWeight: 600 }}>
+                  {opt}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <input style={{ width: "100%", background: T.s2, border: `1px solid ${T.border}`, borderRadius: 4, padding: "10px 12px", color: T.txt, fontFamily: "'Barlow', sans-serif", fontSize: 14 }}
+              placeholder={q.placeholder} value={answers[q.id] || ""} onChange={e => setAnswers({ ...answers, [q.id]: e.target.value })} />
+          )}
+        </Card>
+        <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+          {qIdx > 0 && <Btn variant="ghost" onClick={() => setQIdx(qIdx - 1)}>← Préc.</Btn>}
+          {qIdx < questions.length - 1
+            ? <Btn full onClick={() => setQIdx(qIdx + 1)}>Suivant →</Btn>
+            : <Btn full onClick={startChat}>Lancer ⚡</Btn>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 110px)" }} className="fade">
+      <div style={{ padding: "12px 20px", borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ width: 8, height: 8, borderRadius: "50%", background: T.acc }} className="pulse" />
+        <div style={{ fontFamily: "'Barlow Condensed'", fontWeight: 700, fontSize: 16, textTransform: "uppercase" }}>IA {resultLabel}</div>
+        {result && <Chip accent>Plan prêt ✓</Chip>}
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        {messages.map((m, i) => (
+          <div key={i} style={{ marginBottom: 12, display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
+            <div style={{ maxWidth: "85%", padding: "10px 14px", borderRadius: 8, background: m.role === "user" ? T.acc : T.s2, color: m.role === "user" ? T.bg : T.txt, fontSize: 14, lineHeight: 1.5, fontFamily: "'Barlow', sans-serif", border: m.role === "assistant" ? `1px solid ${T.border}` : "none", whiteSpace: "pre-wrap" }}>
+              {m.content}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div style={{ display: "flex", marginBottom: 12 }}>
+            <div style={{ background: T.s2, border: `1px solid ${T.border}`, borderRadius: 8, padding: "10px 16px", display: "flex", gap: 4 }}>
+              {[0, 1, 2].map(i => <div key={i} className="dot-pulse" style={{ width: 6, height: 6, borderRadius: "50%", background: T.acc }} />)}
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+      <div style={{ padding: "12px 16px", borderTop: `1px solid ${T.border}`, background: T.s1 }}>
+        {result && <div style={{ display: "flex", gap: 8, marginBottom: 10 }}><Btn variant="ghost" small full onClick={saveResult}>💾 Sauvegarder</Btn><Btn variant="ai" small full onClick={generateFinal}>Regénérer</Btn></div>}
+        {!result && messages.length > 4 && <Btn variant="ai" full small style={{ marginBottom: 10 }} onClick={generateFinal}>Générer le plan ⚡</Btn>}
+        <div style={{ display: "flex", gap: 8 }}>
+          <input style={{ flex: 1, background: T.s2, border: `1px solid ${T.border}`, borderRadius: 4, padding: "10px 14px", color: T.txt, fontFamily: "'Barlow', sans-serif", fontSize: 14 }}
+            placeholder="Réponds ou précise..." value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()} />
+          <Btn onClick={sendMessage} style={{ paddingLeft: 16, paddingRight: 16 }}>→</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TRAINING_Q = [
+  { id: "goal", label: "Objectif principal ?", options: ["Prise de masse", "Sèche / Cut", "Force", "Rééquilibrage", "Performance"] },
+  { id: "level", label: "Ton niveau ?", options: ["Débutant (< 1 an)", "Intermédiaire (1-3 ans)", "Avancé (3+ ans)"] },
+  { id: "freq", label: "Jours par semaine ?", options: ["3 jours", "4 jours", "5 jours", "6 jours"] },
+  { id: "duration", label: "Durée par séance ?", options: ["45 min", "60 min", "75 min", "90 min+"] },
+  { id: "equipment", label: "Équipement ?", options: ["Salle complète", "Home gym", "Haltères seulement", "Poids de corps"] },
+  { id: "focus", label: "Muscles prioritaires ?", placeholder: "ex: Dos, épaules..." },
+  { id: "injuries", label: "Blessures / contraintes ?", placeholder: "ex: Épaule fragile... ou Aucune" },
+];
+const TRAINING_SYS = `Tu es un coach sportif expert en hypertrophie et programmation. Tu poses des questions précises pour créer un programme optimal. Quand tu as assez d'infos, génère un programme structuré : jours nommés, exercices, séries × reps, notes techniques, logique de progression. Réponds en français.`;
+
+const DIET_Q = [
+  { id: "goal", label: "Objectif nutritionnel ?", options: ["Prise de masse", "Sèche (déficit)", "Recomposition", "Maintenance"] },
+  { id: "weight", label: "Poids et taille ?", placeholder: "ex: 71 kg, 178 cm" },
+  { id: "activity", label: "Niveau d'activité ?", options: ["Sédentaire", "Légèrement actif", "Actif (3-5j)", "Très actif (6-7j)"] },
+  { id: "budget", label: "Budget hebdomadaire ?", options: ["< 40€", "40-60€", "60-80€", "80€+"] },
+  { id: "dislikes", label: "Aliments à éviter ?", placeholder: "ex: Quinoa, lactose... ou Aucun" },
+  { id: "meals", label: "Repas par jour ?", options: ["2 repas", "3 repas", "4 repas", "5+ repas"] },
+  { id: "context", label: "Contraintes particulières ?", placeholder: "ex: Peu de temps, exams, végétarien..." },
+];
+const DIET_SYS = `Tu es un diététicien sportif expert. Tu poses des questions ciblées pour créer un plan nutritionnel complet : objectif calorique, macros, journée type, liste de courses optimisée budget, timing nutritionnel. Réponds en français, sois pratique et réaliste.`;
+
+// ════════════════════════════════════════════════════════════════════════════
+// ROOT
+// ════════════════════════════════════════════════════════════════════════════
+const TABS = [
+  { id: "log", label: "Séance" },
+  { id: "programs", label: "Programmes" },
+  { id: "history", label: "Historique" },
+  { id: "ai_training", label: "IA Training" },
+  { id: "ai_diet", label: "IA Diète" },
+];
+
+function App() {
+  const [tab, setTab] = useState("log");
+  const [db, setDb] = useState(load);
+  const date = new Date().toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }).toUpperCase();
+
+  return (
+    <div style={{ background: T.bg, minHeight: "100vh", maxWidth: 480, margin: "0 auto" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px 12px", borderBottom: `1px solid ${T.border}` }}>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 22, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+          <span style={{ color: T.acc }}>HVY</span><span style={{ color: T.muted }}>.</span>
+        </div>
+        <div style={{ fontSize: 11, color: T.muted, letterSpacing: "0.1em", fontFamily: "'Barlow Condensed'" }}>{date}</div>
+      </div>
+
+      <div style={{ display: "flex", borderBottom: `1px solid ${T.border}`, overflowX: "auto" }}>
+        {TABS.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            style={{ flex: "0 0 auto", padding: "11px 16px", background: "none", border: "none", borderBottom: `2px solid ${tab === t.id ? T.acc : "transparent"}`, color: tab === t.id ? T.acc : T.sub, fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: 12, letterSpacing: "0.12em", textTransform: "uppercase", cursor: "pointer", whiteSpace: "nowrap" }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ paddingBottom: 40 }}>
+        {tab === "log" && <LogTab db={db} setDb={setDb} />}
+        {tab === "programs" && <ProgramsTab db={db} setDb={setDb} />}
+        {tab === "history" && <HistoryTab db={db} setDb={setDb} />}
+        {tab === "ai_training" && <AiChat systemPrompt={TRAINING_SYS} questions={TRAINING_Q} resultLabel="Programme" db={db} setDb={setDb} />}
+        {tab === "ai_diet" && <AiChat systemPrompt={DIET_SYS} questions={DIET_Q} resultLabel="Diète" db={db} setDb={setDb} />}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
